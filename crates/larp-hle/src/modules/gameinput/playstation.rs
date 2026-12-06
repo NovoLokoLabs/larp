@@ -835,6 +835,31 @@ pub(super) fn slots(
     xinput
 }
 
+/// Silence releases held input, but a responsive device retains its connection.
+/// An empty wireless dongle must not become a connected pad through this path.
+#[cfg(any(windows, test))]
+fn quiet_state(state: Option<PadState>, answering: bool) -> Option<PadState> {
+    if answering { state.map(|_| PadState::default()) } else { None }
+}
+
+#[cfg(test)]
+mod quiet_tests {
+    use super::*;
+
+    #[test]
+    fn responsive_quiet_pad_keeps_connection_but_releases_held_input() {
+        let held = PadState { buttons: 1, right_trigger: 1.0, left_x: 1.0, ..PadState::default() };
+        assert_eq!(quiet_state(Some(held), true), Some(PadState::default()));
+        assert_eq!(quiet_state(Some(held), false), None);
+    }
+
+    #[test]
+    fn responsive_empty_dongle_does_not_invent_a_connection() {
+        assert_eq!(quiet_state(None, true), None);
+        assert_eq!(quiet_state(None, false), None);
+    }
+}
+
 #[cfg(windows)]
 mod host {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1200,6 +1225,7 @@ mod host {
         };
         let mut sent_lightbar: Option<[u8; 3]> = None;
         let mut write_failed = false;
+        let mut quiet_since: Option<std::time::Instant> = None;
         let why = 'pad: loop {
             if event.is_null() {
                 break 'pad "no event";
@@ -1266,10 +1292,19 @@ mod host {
                 if unsafe { GetLastError() } != WAIT_TIMEOUT {
                     break 'pad "read failed";
                 }
-                // Silent: whatever was held is not held any more, and the
-                // pad may be gone without the read failing.
-                set(None);
-                if !full_reports(handle, kind, &mut reports.feature) {
+                // Silence alone is not a disconnect. Clear held input, but
+                // preserve the connection if the HID feature probe succeeds.
+                // Real read failures and a failed probe still disconnect.
+                let answering = full_reports(handle, kind, &mut reports.feature);
+                if quiet_since.is_none() {
+                    quiet_since = Some(std::time::Instant::now());
+                    tracing::info!(pad = kind.name(), bluetooth, answering,
+                        "PlayStation input reports quiet; checking device presence");
+                }
+                if let Some(pad) = lock().iter_mut().find(|pad| pad.id == id) {
+                    pad.state = super::quiet_state(pad.state, answering);
+                }
+                if !answering {
                     // SAFETY: cancel the read and wait for it to end, so
                     // nothing writes into the input buffer once we return.
                     unsafe {
@@ -1278,6 +1313,10 @@ mod host {
                     }
                     break 'pad "not answering";
                 }
+            }
+            if let Some(since) = quiet_since.take() {
+                tracing::info!(pad = kind.name(), bluetooth, quiet_ms = since.elapsed().as_millis() as u64,
+                    "PlayStation input reports resumed");
             }
             let report = &reports.input[..got as usize];
             // The adapter without a pad: nothing held, and no pad listed.
