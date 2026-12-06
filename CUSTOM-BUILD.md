@@ -1,4 +1,29 @@
-# NovoLokoLabs selected-PR CNF build
+# NovoLokoLabs custom CNF build
+
+Current base: stable v1.2.0 (`05e5f00`), merged into the preserved custom branch.
+The release's shadow-classifier integer views, water tile allocation, per-lane
+skip constraints and latest DualSense implementation are integrated.
+
+Retained custom behaviour: #600 half-interpolation placement/modifiers/clamp,
+#432 exact tiled-shadow forms, #591 screen-effect controls, #709 allocator
+guard, sharded blob/root-signature cache changes, and bounded pipeline-drop
+grace adapted to upstream's quad-variant fallback. The old heavy-compute and
+parallel-catalog scheduler is superseded by upstream's streaming-catalog
+scheduler. Current upstream native DualSense code supersedes the old #708
+port; responsive-quiet-pad connection handling is retained separately.
+
+Validation: 521 tests passed; 24 standalone SM6.6 GPU tests excluded because
+that harness exposes SM6.5, with upstream ignored tests retained. Five actual
+water/local-shadow/classifier shader containers passed DXIL validation and
+D3D12 pipeline creation on the RTX 3090 using the Agility-enabled executable.
+Optimized build passed. Visual correction and actual gameplay remain untested.
+
+v1.2.0 requires fresh shader translation. Deploy with a separate cache and
+the complete new replacement-shader directory, preserving old files/cache.
+Keep built-in MFG disabled (`LARP_MFG_UNLOCK=0`) and the external route intact.
+Menyoo is maintained for CNF only; Darner is retired from active maintenance.
+
+## Previous v1.1.11 integration record
 
 Base: upstream stable v1.1.11 (`0ef11a7`), merged into the preserved custom branch.
 
