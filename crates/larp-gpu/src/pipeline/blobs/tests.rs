@@ -14,6 +14,27 @@ const A: WindowsIdentity = WindowsIdentity {
 const BLOB_A: &[u8] = b"driver blob made by A";
 const BLOB_B: &[u8] = b"driver blob made by B";
 
+#[test]
+fn resident_warmup_materializes_a_graphics_blob_that_default_warmup_skips() {
+    use super::super::make::Pending;
+    let scratch = Scratch::new();
+    let driver = Driver::default();
+    let first_run = disk(&scratch.0, A);
+    assert!(!driver.request(&first_run, BLOB_A, true));
+    driver.assert_calls(&[Call::Compiled]);
+    await_persistence(&first_run, BLOB_A);
+    drop(first_run);
+    let store = disk(&scratch.0, A);
+    let default = Pending::new(Vec::new(), None);
+    assert!(driver.request(&store, BLOB_A, default.needs_blob_only(false)));
+    driver.assert_calls(&[]);
+    assert!(default.release_if_unasked(false));
+    let resident = Pending::new(Vec::new(), None);
+    assert!(!driver.request(&store, BLOB_A, resident.needs_blob_only(true)));
+    driver.assert_calls(&[Call::Accepted(BLOB_A)]);
+    assert!(!resident.release_if_unasked(true));
+}
+
 struct Scratch(PathBuf);
 
 impl Scratch {

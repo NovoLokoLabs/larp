@@ -271,6 +271,9 @@ impl Store {
 }
 
 fn store() -> Option<&'static Store> {
+    if !blobs_on() {
+        return None;
+    }
     static STORE: OnceLock<Store> = OnceLock::new();
     let dir = DIR.get()?;
     let native = if crate::host::on_wine() { None } else { Some(WINDOWS_IDENTITY.get()?) };
@@ -291,6 +294,25 @@ fn store() -> Option<&'static Store> {
         }
         store
     }))
+}
+
+fn blobs_switch(value: Option<&str>) -> bool {
+    !value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
+}
+
+fn blobs_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = blobs_switch(std::env::var("LARP_PIPELINE_BLOBS").ok().as_deref());
+        if !on {
+            tracing::info!("pipeline blobs: off (LARP_PIPELINE_BLOBS=0), every pipeline is made anew");
+        }
+        on
+    })
+}
+
+pub(crate) fn queued_writes() -> u64 {
+    COUNTS.queue.load(Relaxed)
 }
 
 /// Under vkd3d-proton, what it takes a cached blob by, as 16 hex digits:

@@ -2,6 +2,12 @@
 // an entry means); not part of the translator's identity (`crate::sources`): each
 // program's cache key takes what applies to it (`crate::emit::rules_for`).
 &[
+    // PR #1249: CS_ShadowRenderTiledMiscCB, local-light checkerboard tiles.
+    // A host thread carrying two console lanes keeps wave-wide values in
+    // one host wave, avoiding the defective stripped-form exchange.
+    // Author validated the shader and local-light shadows on RTX 5070 Ti.
+    (0x804b342cb4b9d1e9, Rule::LanePairs),
+
     // CS_GenerateShadowMasks_HairOnly (8 x 8 threads: one 8 x 8-pixel tile per console wave).
     // The wave is the tile, and its 64 lanes are also 64 workers on a list:
     // - 0x7128-0x7364: six reductions over all 64 lanes (`s_or_saveexec_b64 s16, -1`, DPP
